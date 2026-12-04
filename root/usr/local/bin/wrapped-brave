@@ -1,0 +1,34 @@
+#! /bin/bash
+
+BIN=/usr/bin/brave-browser-stable
+
+# Cleanup
+if ! pgrep -f /opt/brave.com/brave/brave > /dev/null;then
+  rm -f $HOME/.config/BraveSoftware/Brave-Browser/Singleton*
+fi
+
+# Wayland check
+if [ "${PIXELFLUX_WAYLAND,,}" == "true" ]; then
+  WAYLAND="--ozone-platform=wayland"
+fi
+
+# Pelorus accessibility
+if [ "${PELORUS,,}" == "true" ]; then
+  ACCESSIBILITY="--force-renderer-accessibility"
+fi
+
+# Sandbox: Chromium's own sandbox needs user namespaces, which Docker's default seccomp profile
+# denies. Use it when this container may create them (see FORK.md), otherwise run without it,
+# as upstream's wrappers do.
+if unshare --user --pid --net --fork true 2> /dev/null; then
+  SANDBOX=""
+else
+  SANDBOX="--no-sandbox --test-type"
+fi
+
+${BIN} \
+  --password-store=basic \
+  ${SANDBOX} \
+  ${WAYLAND} \
+  ${ACCESSIBILITY} \
+  "$@"

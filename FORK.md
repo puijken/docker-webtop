@@ -21,6 +21,7 @@ Added:
 | VS Code | `code` | packages.microsoft.com |
 | Microsoft Edge | `microsoft-edge-stable` | packages.microsoft.com |
 | Google Chrome | `google-chrome-stable` | dl.google.com |
+| Brave | `brave-browser` | brave-browser-rpm-release.s3.brave.com |
 | qimgv (image viewer) | `qimgv` | Fedora |
 | mpv (video player) | `mpv` + `ffmpeg-libs` | Fedora + RPM Fusion |
 
@@ -30,16 +31,32 @@ hardware decoding off by default.
 Fedora's own ffmpeg (`*-free`) has no H.264/HEVC. `ffmpeg-libs` from RPM Fusion replaces it;
 the base image already enables RPM Fusion and ships the Intel/Mesa VA-API drivers.
 
-Removed again after upstream installs them: `chromium`, `kwrite`, `papirus-icon-theme`,
-`plasma-discover`, `plasma-discover-packagekit`. `dnf remove` skips packages that aren't
-installed, so the list can't break when upstream drops one.
+The desktop is meant for exactly these apps plus Konsole (terminal) and Dolphin (files); VS
+Code is the text editor. Everything else is removed.
 
-Removed from the base, because a desktop never uses them:
+Removed again after upstream installs them: `chromium`, `kwrite`, `kfind`, `kvantum`,
+`papirus-icon-theme`, `plasma-discover`, `plasma-discover-packagekit`, `plasma-systemmonitor`,
+`qt5-qtscript`, and `kde-wallpapers` (the default wallpaper comes from Fedora's own
+backgrounds). `dnf remove` skips packages that aren't installed, so the list can't break when
+upstream drops one.
+
+Removed from the base, because this desktop never uses them:
 - the Docker engine (`moby-engine`, `containerd`, `runc`, CLI, compose). It only starts in a
   privileged container anyway;
-- the compilers and build tools (`gcc`, `gcc-c++`, `cmake`, Rust);
-- `glibc-all-langpacks` (replaced by `en` + `nl`);
-- translations other than en/nl, the browsers' other language packs, and `/usr/share/doc`;
+- the compilers and build tools (`gcc`, `gcc-c++`, `cmake`, Rust) and every `-devel` package;
+- what only the base's other modes use: the X11 server, Xvfb and X11 GPU drivers, `openbox`,
+  `labwc`, `dunst`, `xfconf`, the extra terminals (`xterm`, `foot`, `st`) and bitmap fonts.
+  With `PIXELFLUX_WAYLAND=true` (the image default) the start scripts never run them;
+- CUPS. Selkies' print queue is optional and logs "No CUPS scheduler" without it; the browsers
+  still save as PDF;
+- `git`'s docs and Perl bindings (`git-core` stays, for VS Code), `glibc-locale-source`,
+  `gtk4`, `vulkan-tools`;
+- every language but English: `glibc-all-langpacks` (replaced by `en`), other translations, the
+  other language packs of Chrome, Edge, Brave and VS Code, and `/usr/share/doc`;
+- GPU drivers for hardware this host doesn't have: the AMD/NVIDIA VA-API drivers
+  (`mesa-va-drivers-freeworld`, `libva-nvidia-driver`) and every Vulkan driver except Intel
+  (`anv`) and the software one (`lavapipe`). **Moving to a non-Intel GPU means putting these
+  back.**
 - `libva-intel-driver`, the legacy i965 VA-API driver. linuxserver's `init-video` sets
   `LIBVA_DRIVER_NAME=i965` whenever that driver loads. Without it, libva uses `iHD`
   (`intel-media-driver`, from the base), which encoded about twice as fast and gave sharper text
@@ -48,14 +65,16 @@ Removed from the base, because a desktop never uses them:
 The base's `python3-*` and `perl-*` packages are marked as user-installed first, so the removal
 can't take them as "unused dependencies". Selkies' venv uses system site-packages, which rpm
 can't see. Dropping `python3-cffi` once took the stream down. The smoke test imports Selkies to
-catch this.
+catch this. The same goes for three packages nothing declares a need for: `libglvnd-gles`
+(libepoxy, GStreamer's GL and mpv's libplacebo load it at runtime), `cpp` (Plasma's
+`plasma-setup-xwayland` runs `xrdb` without `-nocpp`) and `git-core`.
 
 **Flattened.** `flatten.sh LAYERED TARGET` turns the built image into one layer (`FROM scratch` +
 `COPY --from`). Without that, removed files would still be in the base image's layers. It copies
 the runtime config (`ENV`, `ENTRYPOINT`, `EXPOSE`, `VOLUME`, ...) from the layered image
 mechanically, so upstream config changes flow through. The smoke test checks that the two match.
 
-Chrome, Edge and VS Code start through `/usr/local/bin/wrapped-{chrome,edge,code}`, which add
+Chrome, Edge, Brave and VS Code start through `/usr/local/bin/wrapped-{chrome,edge,brave,code}`, which add
 the Wayland flag and decide about the sandbox (next section). Every `.desktop` file pointing at
 the real binaries is rewritten to use them.
 
@@ -67,7 +86,7 @@ stands between a malicious page and the rest of the desktop.
 
 The fork's wrappers check at every start whether the container may create user namespaces
 (`unshare --user --pid --net --fork true`). If it may, they leave `--no-sandbox` out and Chrome,
-Edge and VS Code run sandboxed. To allow it, start the container with a seccomp profile that is
+Edge, Brave and VS Code run sandboxed. To allow it, start the container with a seccomp profile that is
 Docker's default plus one rule (allow `clone`, `unshare` and `setns` without `CAP_SYS_ADMIN`):
 
 ```bash
@@ -83,7 +102,7 @@ The trade-off: every process in the container can then create user namespaces, w
 more of the kernel to it. Regenerate the profile after a Docker upgrade, since it is a copy of
 that version's default. Without the profile the image behaves as before.
 
-Tested with the profile: all three start without `--no-sandbox`, and their renderers run in
+Tested with the profile: all four start without `--no-sandbox`, and their renderers run in
 their own PID namespace. CI only covers the fallback, because its runner uses the default
 profile.
 
@@ -118,13 +137,15 @@ runs merge upstream first. The weekly run also keeps the browsers and VS Code cu
 only update when the image is rebuilt. Each run builds, then runs `flatten.sh`, then
 `smoke_test.sh IMAGE LAYERED_IMAGE` before pushing `:latest`. The smoke test checks:
 - the apps are present and every launcher goes through a wrapper;
-- the trimmed packages are gone, and the RPM Fusion ffmpeg is installed;
+- the trimmed packages are gone (no `-devel`, no non-English locale), the RPM Fusion ffmpeg is
+  installed, and the kept GLES library and Intel/software Vulkan drivers are still there;
 - the locale and file capabilities are intact;
 - Selkies imports;
 - the runtime config matches the layered image;
 - **the desktop starts.** The image is run without a GPU (software rendering, which is all a CI
   runner has). `kwin_wayland`, `plasmashell` and the web port must be up within 90 s and still up
-  15 s later, and Chrome and Edge must start through their wrappers. The other checks only prove
+  15 s later, and Chrome, Edge and Brave must start through their wrappers and open a page
+  (checked over the DevTools endpoint, because Brave's `--dump-dom` never exits). The other checks only prove
   files exist; this one catches an upstream change to the start scripts that would leave a black
   screen.
 
