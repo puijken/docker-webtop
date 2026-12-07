@@ -123,7 +123,7 @@ RUN \
     's#/usr/share/code/code#/usr/local/bin/wrapped-code#g' && \
   echo "**** fork: drop what this desktop never uses ****" && \
   echo "**** (and the legacy i965 VA-API driver: init-video forces it whenever it loads, iHD encodes faster and sharper) ****" && \
-  echo "**** (keep the base's python/perl: selkies' venv uses system site-packages, which rpm can't see) ****" && \
+  echo "**** (keep the base's python/perl: selkies' venv used system site-packages until 2.3.0; see FORK.md) ****" && \
   echo "**** (keep git-core for VS Code, and libglvnd-gles: libepoxy, gstgl and mpv's libplacebo dlopen it) ****" && \
   echo "**** (keep cpp: Plasma's plasma-setup-xwayland runs xrdb without -nocpp) ****" && \
   rpm -qa --qf '%{NAME}\n' | grep -E '^(python3|perl)' | xargs dnf mark -y user && \

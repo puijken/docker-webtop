@@ -46,9 +46,14 @@ docker run --rm --entrypoint /bin/bash "$1" -c '
   locale -a | grep -qi en_US.utf8 || { echo "en_US.UTF-8 locale missing"; exit 1; }
   getcap /usr/libexec/gstreamer-1.0/gst-ptp-helper | grep -q cap_net_bind_service \
     || { echo "file capabilities lost in flatten"; exit 1; }
-  # selkies streams the desktop; its venv leans on system python packages a trim can remove.
-  /lsiopy/bin/python3 -c "import selkies.__main__" \
-    || { echo "selkies does not import"; exit 1; }
+  # selkies streams the desktop. Since 2.3.0 it is a self-contained bundle in /opt/selkies (no
+  # longer a python venv), but it still links system libraries a trim can remove: every ELF in
+  # it must resolve, and the binary must run (--version loads its encoder and audio libraries).
+  for f in $(find /opt/selkies -type f \( -perm -u+x -o -name "*.so*" \)); do
+    [ "$(head -c4 "$f" | tail -c3)" = ELF ] || continue
+    if ldd "$f" 2> /dev/null | grep "not found"; then echo "selkies bundle: $f has unresolved libraries"; exit 1; fi
+  done
+  timeout 30 selkies --version > /dev/null || { echo "selkies does not run"; exit 1; }
   echo "static checks OK"
 '
 

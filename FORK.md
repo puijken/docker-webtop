@@ -63,9 +63,12 @@ Removed from the base, because this desktop never uses them:
   on a UHD 630.
 
 The base's `python3-*` and `perl-*` packages are marked as user-installed first, so the removal
-can't take them as "unused dependencies". Selkies' venv uses system site-packages, which rpm
-can't see. Dropping `python3-cffi` once took the stream down. The smoke test imports Selkies to
-catch this. The same goes for three packages nothing declares a need for: `libglvnd-gles`
+can't take them as "unused dependencies". Up to Selkies 2.2 its venv (`/lsiopy`) used system
+site-packages, which rpm can't see, and dropping `python3-cffi` once took the stream down. Since
+Selkies 2.3.0 (base image, December 2026) it is a self-contained bundle in `/opt/selkies` and
+`/lsiopy` is empty, so this pin may no longer be needed; it stays until that is checked. The
+bundle still links system libraries, so the smoke test checks that every ELF in it resolves and
+that `selkies --version` runs. The same goes for three packages nothing declares a need for: `libglvnd-gles`
 (libepoxy, GStreamer's GL and mpv's libplacebo load it at runtime), `cpp` (Plasma's
 `plasma-setup-xwayland` runs `xrdb` without `-nocpp`) and `git-core`.
 
