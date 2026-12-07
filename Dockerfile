@@ -9,7 +9,8 @@ LABEL maintainer="thelamer"
 
 # title
 ENV TITLE="Fedora KDE" \
-    PIXELFLUX_WAYLAND=true
+    PIXELFLUX_WAYLAND=true \
+    QT_QPA_PLATFORMTHEME=kde
 
 RUN \
   echo "**** add icon ****" && \
@@ -44,7 +45,9 @@ RUN \
     xdg-desktop-portal \
     xdg-desktop-portal-kde \
     xdg-user-dirs \
-    xhost && \
+    xhost \
+    xorg-x11-server-Xwayland \
+    xsettingsd && \
   cargo install \
     wl-clipboard-rs-tools && \
   echo "**** replace wl-clipboard with rust ****" && \
@@ -53,7 +56,7 @@ RUN \
     /usr/bin/ && \
   echo "**** application tweaks ****" && \
   sed -i \
-    's#^Exec=.*#Exec=/usr/local/bin/wrapped-chromium#g' \
+    's#^Exec=[^ ]*#Exec=/usr/local/bin/wrapped-chromium#g' \
     /usr/share/applications/chromium-browser.desktop && \
   setcap -r \
     /usr/sbin/kwin_wayland && \
